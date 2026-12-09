@@ -1,0 +1,32 @@
+const {chromium}=require('playwright');
+const assert=require('node:assert/strict');
+const fs=require('node:fs');
+(async()=>{
+ fs.mkdirSync('artifacts',{recursive:true});
+ const server=require('./server.cjs').createServer({port:4175});await new Promise(r=>server.listen(4175,'127.0.0.1',r));
+ const browser=await chromium.launch({headless:true});
+ const page=await browser.newPage({viewport:{width:1440,height:1100}});const errors=[];page.on('pageerror',e=>errors.push(e.message));
+ await page.goto('http://127.0.0.1:4175');
+ await page.screenshot({path:'artifacts/screenshot-desktop.png',fullPage:true});
+ assert.equal(await page.locator('.stat strong').first().textContent(),'0 篇');
+ await page.locator('a[href="#library"]').first().click();
+ await page.locator('#search').fill('Example');assert.equal(await page.locator('.note-card').count(),0);
+ await page.locator('#search').fill('unfindableXYZ');assert.equal(await page.locator('.note-card').count(),0);
+ await page.locator('[data-action="new-note"]').click();await page.locator('[name="title"]').fill('测试笔记');await page.locator('[name="body"]').fill('# 本地测试\nA bilingual note 中文\n<script>alert(1)</script>');await page.locator('#editor-form button[type="submit"]').click();
+ await page.locator('#search').fill('测试笔记');await page.locator('.note-card').click();assert(await page.locator('.markdown').textContent().then(t=>t.includes('中文')));assert.equal(await page.locator('.markdown script').count(),0);
+ await page.emulateMedia({media:'print'});assert.equal(await page.locator('.sidebar').isVisible(),false);assert.equal(await page.locator('.print-title').isVisible(),true);await page.emulateMedia({media:'screen'});
+ await page.reload();assert(await page.locator('.markdown').textContent().then(t=>t.includes('中文')));
+ await page.locator('a[href="#review"]').click();await page.locator('[data-action="new-card"]').click();await page.locator('[name="front"]').fill('Example question');await page.locator('[name="back"]').fill('Example answer');await page.locator('#editor-form button[type="submit"]').click();await page.locator('[data-action="start-review"]').click();await page.locator('[data-action="reveal"]').click();await page.locator('[data-rate="good"]').click();
+ const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('shizhi-public-workspace-v1')));assert.equal(saved.cards[0].reviews,1);assert(saved.cards[0].due>Date.now());assert.equal(saved.activity.length,1);
+ await page.locator('a[href="#tasks"]').click();await page.locator('[data-action="new-task"]').click();await page.locator('[name="title"]').fill('测试作业');await page.locator('[name="steps"]').fill('第一步\n第二步');await page.locator('#editor-form button[type="submit"]').click();
+ let task=page.locator('.task-card').filter({hasText:'测试作业'});await task.locator('[data-step]').first().check();task=page.locator('.task-card').filter({hasText:'测试作业'});await task.locator('select').selectOption('doing');await page.reload();task=page.locator('.task-card').filter({hasText:'测试作业'});assert.equal(await task.locator('select').inputValue(),'doing');assert.equal(await task.locator('[data-step]').first().isChecked(),true);
+ await page.locator('a[href="#library"]').first().click();await page.locator('#import-file').setInputFiles({name:'example.md',mimeType:'text/markdown',buffer:Buffer.from('# 导入成功\n测试导入资料')});await page.locator('#search').fill('导入成功');assert.equal(await page.locator('.note-card').count(),1);
+ await page.locator('#import-file').setInputFiles({name:'conversations.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify([{title:'导出的对话',current_node:'b',mapping:{a:{id:'a',parent:null,message:{author:{role:'user'},content:{parts:['我的导入问题']}}},b:{id:'b',parent:'a',message:{author:{role:'assistant'},content:{parts:['导入的回答']}}}}}]))});await page.locator('#search').fill('导入的回答');await page.waitForTimeout(200);assert.equal(await page.locator('.note-card').count(),1);
+ const downloadPromise=page.waitForEvent('download');await page.locator('#backup').click();const download=await downloadPromise;const backup=JSON.parse(fs.readFileSync(await download.path(),'utf8'));assert.equal(backup.notes.length,3);assert.equal(backup.tasks.length,1);
+ page.once('dialog',d=>d.accept());await page.locator('#restore-file').setInputFiles({name:'backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))});await page.waitForTimeout(200);assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('shizhi-public-workspace-v1')).notes.length),3);
+ await page.locator('#restore-file').setInputFiles({name:'invalid.json',mimeType:'application/json',buffer:Buffer.from('{"version":1}')});await page.waitForTimeout(200);assert.equal(await page.evaluate(()=>JSON.parse(localStorage.getItem('shizhi-public-workspace-v1')).notes.length),3);
+ await page.evaluate(()=>localStorage.clear());await page.goto('http://127.0.0.1:4175');await page.screenshot({path:'artifacts/screenshot-desktop.png',fullPage:true});
+ await page.setViewportSize({width:390,height:844});await page.screenshot({path:'artifacts/screenshot-mobile.png',fullPage:true});assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));
+ assert.deepEqual(errors,[]);await browser.close();await new Promise(r=>server.close(r));console.log('PASS: dashboard, search, note editing, XSS filtering, print styles, persistence, review scheduling, task steps, Markdown/ChatGPT import, backup/restore, invalid backup, mobile layout; no page errors.');
+})().catch(e=>{console.error(e);process.exit(1)});
+
