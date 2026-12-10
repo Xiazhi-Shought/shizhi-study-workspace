@@ -7,6 +7,7 @@ artifacts/
 coverage/
 *.log
 *.png
+!docs/images/*.png
 *备份*.json
 backup*.json
 .DS_Store

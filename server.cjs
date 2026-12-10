@@ -5,7 +5,7 @@ const {randomBytes}=require('node:crypto');
 const {createConnector}=require('./connector.cjs');
 function createServer({connector=createConnector(),port=4173}={}) {
  const csrf=randomBytes(32).toString('hex');
- const allowed=new Set(['index.html','app.js','connect.js','style.css','connect.css','seed.js','vendor/marked.js']);
+ const allowed=new Set(['index.html','app.js','connect.js','style.css','connect.css','seed.js','demo.js','polish.js','design.css','vendor/icons.js','vendor/marked.js']);
  const types={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8'};
  const json=(res,status,data)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff'});res.end(JSON.stringify(data));};
  return http.createServer(async(req,res)=>{

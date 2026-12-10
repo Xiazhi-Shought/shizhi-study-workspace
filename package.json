@@ -5,7 +5,7 @@
   "description": "Local study workspace with Canvas read-only integration and AI-assisted notes",
   "scripts": {
     "start": "node server.cjs",
-    "test": "node test-canvas-errors.cjs && node test-integration.cjs && node test.cjs"
+    "test": "node test-canvas-errors.cjs && node test-integration.cjs && node test.cjs && node test-design.cjs"
   },
   "engines": { "node": ">=22" },
   "dependencies": { "jszip": "3.10.1", "pdfjs-dist": "5.6.205" },
